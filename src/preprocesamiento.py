@@ -2,13 +2,15 @@ from pathlib import Path
 
 import pandas as pd
 
+# Calcula la ruta absoluta de la carpeta raíz del proyecto.
+RAIZ_PROYECTO = Path(__file__).resolve().parent.parent
+
 
 # Gestiona la lista de archivos que cumplan con los requisitos para ser procesados
 # Listar archivos disponibles
 def lista_archivos() -> list[str]:
-    archivos = [
-        f.as_posix() for f in sorted(Path("data").glob("*.csv"))
-    ]  # Carga la ruta de todos los archivos CSV de la carpeta 'data'
+    archivos = [f.as_posix() for f in sorted((RAIZ_PROYECTO / "data").glob("*.csv"))]
+
     columnas_fijas = {
         "ESTACION",
         "MAGNITUD",
