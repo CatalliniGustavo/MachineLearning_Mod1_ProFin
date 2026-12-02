@@ -28,20 +28,32 @@ def lista_archivos() -> list[str]:
         columnas_csv = set(
             pd.read_csv(f, sep=";", nrows=0).columns.tolist()
         )  # Solo las columnas del archivo CSV
-        if columnas_fijas.issubset(columnas_csv) and not columnas_dias.isdisjoint(
-            columnas_csv
-        ):  # Las cuatro columnas mínimas y al menos 1 de los días
+        
+        # Obtiene las columnas 'D' que realmente están en este CSV (ej. {'D01', 'D02'})
+        dias_presentes = columnas_dias & columnas_csv
+        
+        # Genera sus parejas 'V' esperadas (ej. {'V01', 'V02'})
+        validaciones_esperadas = {f"V{d[1:]}" for d in dias_presentes}
+        
+        # Comprueba: columnas fijas + al menos una 'D' + todas sus parejas 'V' correspondientes
+        if (
+            columnas_fijas.issubset(columnas_csv)
+            and bool(dias_presentes)
+            and validaciones_esperadas.issubset(columnas_csv)
+        ):
             lista_csv.append(f)
         else:
             csv_rechazados.append(f.split("/")[-1])
             print(f"Descartado: {f}")  # Los archivos que no cumplen con los requisitos
 
     print(f"{len(csv_rechazados)} archivos rechazados: {csv_rechazados}")
+    
     # Si la lista está vacía
     if not lista_csv:
         raise ValueError(
             "Ningún archivo en 'data/' cumplió con las columnas requeridas."
         )
+        
     csv_aceptados = ", ".join(f.split("/")[-1] for f in lista_csv)
     print(
         f"{len(lista_csv)} de {len(archivos)} archivos habilitados para la evaluación: {csv_aceptados}"
@@ -58,31 +70,28 @@ def cargar_datos(archivos: list[str]) -> pd.DataFrame:
 # DataFrame filtrado
 def filtrar_columnas(df: pd.DataFrame) -> pd.DataFrame:
     df = df.filter(
-        regex=r"^(ESTACION|MAGNITUD|ANO|MES)$|^D\d+"
-    )  # Toma las cuatro especificadas más las que comienzan con 'D' seguida de un número.
+        regex=r"^(ESTACION|MAGNITUD|ANO|MES)$|^D\d+|^V\d+"
+    )  # Toma las cuatro especificadas más las que comienzan con 'D' y 'V' seguida de un número.
     return df
 
 
 # DataFrame en formato largo
 def reestructurar_datos(df: pd.DataFrame) -> pd.DataFrame:
-    df = df.melt(
-        id_vars=df.filter(
-            regex=r"^(ESTACION|MAGNITUD|ANO|MES)$"
-        ).columns,  # Las columnas que no se tocan.
-        value_vars=df.filter(
-            regex=r"^D\d+"
-        ).columns,  # Las columnas que se transforman en filas.
-        var_name="DIA",  # Nombre de la columna nueva.
-        value_name="VALOR",  # Nombre de la columna con los valores.
-    )
+    id_cols = ["ESTACION", "MAGNITUD", "ANO", "MES"]
+    # wide_to_long despivota 'D' y 'V' a la vez emparejándolos por el número de día (j)
+    df = pd.wide_to_long(
+        df,
+        stubnames=["D", "V"], # Las letras base de los grupos de columnas que se quiere transformar en filas. Creará una columna llamada D (con las mediciones) y otra llamada V (con las validaciones).
+        i=id_cols, # Las columnas fijas
+        j="DIA", # • El nombre de la nueva columna donde se guardará la parte variable del nombre (el número 01, 02... 31 que acompañaba a la D y a la V).
+        sep="", # Indica qué carácter separa el prefijo (D o V) del número (01)
+        suffix=r"\d+", # Qué patrón buscar después del prefijo. \d+ 'uno o más dígitos' 
+        ).reset_index().rename(columns={'D': 'VALOR','V': 'VALIDACION'}) # Resetea el índice y cambia los nombres de las columnas.
     return df
 
 
 # DataFrame con fechas
 def columna_fecha(df: pd.DataFrame) -> pd.DataFrame:
-    df["DIA"] = (
-        df["DIA"].str.lstrip("D").astype(int)
-    )  # Limpiar valores de la columna DIA sacando la 'D'
     df["FECHA"] = pd.to_datetime(
         dict(year=df["ANO"], month=df["MES"], day=df["DIA"]),
         errors="coerce",  # Coloca Nat en las filas de las fechas que no existen.
@@ -92,6 +101,9 @@ def columna_fecha(df: pd.DataFrame) -> pd.DataFrame:
 
 # DataFrame depurado y ordenado
 def limpiar_datos(df: pd.DataFrame) -> pd.DataFrame:
+    df = df[df["VALIDACION"] == 'V'] # Filtra los valores no validos 'N'
+    assert (df["VALIDACION"] == 'V').all(), "Quedaron registros no válidos en el DataFrame."
+    df = df.drop(columns= 'VALIDACION') # Elimina la columna de 'VALIDACION' 
     df = df.dropna(subset=["FECHA"])  # Elimina las filas NaT de la columna 'FECHA'.
     return df.sort_values(by=["ESTACION", "FECHA"]).reset_index(
         drop=True
