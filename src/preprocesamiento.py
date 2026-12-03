@@ -5,7 +5,6 @@ import pandas as pd
 # Calcula la ruta absoluta de la carpeta raíz del proyecto.
 RAIZ_PROYECTO = Path(__file__).resolve().parent.parent
 
-
 # Gestiona la lista de archivos que cumplan con los requisitos para ser procesados
 # Listar archivos disponibles
 def lista_archivos() -> list[str]:
@@ -78,6 +77,13 @@ def filtrar_columnas(df: pd.DataFrame) -> pd.DataFrame:
 # DataFrame en formato largo
 def reestructurar_datos(df: pd.DataFrame) -> pd.DataFrame:
     id_cols = ["ESTACION", "MAGNITUD", "ANO", "MES"]
+    # Comprobar si existe al menos una fila duplicada según ["ESTACION", "MAGNITUD", "ANO", "MES"]
+    hay_duplicados = df.duplicated(subset=id_cols).any()
+
+    assert not hay_duplicados, (
+        f"Se encontraron {df.duplicated(subset=id_cols).sum()} "
+        f"registros duplicados para {id_cols}."
+    )
     # wide_to_long despivota 'D' y 'V' a la vez emparejándolos por el número de día (j)
     df = pd.wide_to_long(
         df,
@@ -87,6 +93,8 @@ def reestructurar_datos(df: pd.DataFrame) -> pd.DataFrame:
         sep="", # Indica qué carácter separa el prefijo (D o V) del número (01)
         suffix=r"\d+", # Qué patrón buscar después del prefijo. \d+ 'uno o más dígitos' 
         ).reset_index().rename(columns={'D': 'VALOR','V': 'VALIDACION'}) # Resetea el índice y cambia los nombres de las columnas.
+    # Comprobar las dimensiones después de wide_to_long().
+    print(f'Las dimensiones después de wide_to_long(): {df.shape}')
     return df
 
 
@@ -101,6 +109,10 @@ def columna_fecha(df: pd.DataFrame) -> pd.DataFrame:
 
 # DataFrame depurado y ordenado
 def limpiar_datos(df: pd.DataFrame) -> pd.DataFrame:
+# [ ] Determinar cuántas mediciones válidas e inválidas existen antes de la limpieza.
+    validos = (df["VALIDACION"] == 'V').sum()
+    no_validos = (df["VALIDACION"] == 'N').sum()
+    print(f'Hay {validos} válidos y {no_validos} no válidos antes de filtrar')
     df = df[df["VALIDACION"] == 'V'] # Filtra los valores no validos 'N'
     assert (df["VALIDACION"] == 'V').all(), "Quedaron registros no válidos en el DataFrame."
     df = df.drop(columns= 'VALIDACION') # Elimina la columna de 'VALIDACION' 
