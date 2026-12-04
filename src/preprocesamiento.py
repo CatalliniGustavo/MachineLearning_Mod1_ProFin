@@ -2,14 +2,29 @@ from pathlib import Path
 
 import pandas as pd
 
-# Calcula la ruta absoluta de la carpeta raíz del proyecto.
-RAIZ_PROYECTO = Path(__file__).resolve().parent.parent
+
+# Listar archivos disponibles
+def lista_archivos(ruta: str | Path | None = None) -> list[str]:
+    if ruta is None: # Si no se proporciona una ruta, utiliza la carpeta data.
+        ruta = Path(__file__).resolve().parent.parent / "data"
+    else:
+        # Comprueba que no sea un string vacío o solo espacios antes de convertir a Path
+        if not str(ruta).strip():
+            raise ValueError("La ruta proporcionada está vacía.")
+        ruta = Path(ruta)
+
+    print(ruta)
+    if not ruta.is_dir():
+        raise FileNotFoundError(f"No se encontró la carpeta: '{ruta.name}'")
+
+    
+    # Carga la lista de archivos
+    archivos = [f.as_posix() for f in sorted((ruta).glob("*.csv"))]
+    return archivos
 
 # Gestiona la lista de archivos que cumplan con los requisitos para ser procesados
-# Listar archivos disponibles
-def lista_archivos() -> list[str]:
-    archivos = [f.as_posix() for f in sorted((RAIZ_PROYECTO / "data").glob("*.csv"))]
-
+def validar_archivos(archivos: list[str]) -> list[str]:
+    
     columnas_fijas = {
         "ESTACION",
         "MAGNITUD",
@@ -42,7 +57,7 @@ def lista_archivos() -> list[str]:
         ):
             lista_csv.append(f)
         else:
-            csv_rechazados.append(f.split("/")[-1])
+            csv_rechazados.append(Path(f).name)
             print(f"Descartado: {f}")  # Los archivos que no cumplen con los requisitos
 
     print(f"{len(csv_rechazados)} archivos rechazados: {csv_rechazados}")
@@ -50,10 +65,10 @@ def lista_archivos() -> list[str]:
     # Si la lista está vacía
     if not lista_csv:
         raise ValueError(
-            "Ningún archivo en 'data/' cumplió con las columnas requeridas."
+            "Ningún archivo cumplió con las columnas requeridas."
         )
         
-    csv_aceptados = ", ".join(f.split("/")[-1] for f in lista_csv)
+    csv_aceptados = ", ".join(Path(f).name for f in lista_csv)
     print(
         f"{len(lista_csv)} de {len(archivos)} archivos habilitados para la evaluación: {csv_aceptados}"
     )
@@ -79,11 +94,12 @@ def reestructurar_datos(df: pd.DataFrame) -> pd.DataFrame:
     id_cols = ["ESTACION", "MAGNITUD", "ANO", "MES"]
     # Comprobar si existe al menos una fila duplicada según ["ESTACION", "MAGNITUD", "ANO", "MES"]
     hay_duplicados = df.duplicated(subset=id_cols).any()
-
-    assert not hay_duplicados, (
-        f"Se encontraron {df.duplicated(subset=id_cols).sum()} "
-        f"registros duplicados para {id_cols}."
+    
+    if hay_duplicados > 0:
+        raise ValueError(
+            f"Se encontraron {hay_duplicados} registros duplicados para {id_cols}."
     )
+    
     # wide_to_long despivota 'D' y 'V' a la vez emparejándolos por el número de día (j)
     df = pd.wide_to_long(
         df,
@@ -93,8 +109,6 @@ def reestructurar_datos(df: pd.DataFrame) -> pd.DataFrame:
         sep="", # Indica qué carácter separa el prefijo (D o V) del número (01)
         suffix=r"\d+", # Qué patrón buscar después del prefijo. \d+ 'uno o más dígitos' 
         ).reset_index().rename(columns={'D': 'VALOR','V': 'VALIDACION'}) # Resetea el índice y cambia los nombres de las columnas.
-    # Comprobar las dimensiones después de wide_to_long().
-    print(f'Las dimensiones después de wide_to_long(): {df.shape}')
     return df
 
 
@@ -109,12 +123,14 @@ def columna_fecha(df: pd.DataFrame) -> pd.DataFrame:
 
 # DataFrame depurado y ordenado
 def limpiar_datos(df: pd.DataFrame) -> pd.DataFrame:
-# [ ] Determinar cuántas mediciones válidas e inválidas existen antes de la limpieza.
+    # Determina cuántas mediciones válidas e inválidas existen antes de la limpieza.
     validos = (df["VALIDACION"] == 'V').sum()
     no_validos = (df["VALIDACION"] == 'N').sum()
     print(f'Hay {validos} válidos y {no_validos} no válidos antes de filtrar')
+    
     df = df[df["VALIDACION"] == 'V'] # Filtra los valores no validos 'N'
     assert (df["VALIDACION"] == 'V').all(), "Quedaron registros no válidos en el DataFrame."
+    
     df = df.drop(columns= 'VALIDACION') # Elimina la columna de 'VALIDACION' 
     df = df.dropna(subset=["FECHA"])  # Elimina las filas NaT de la columna 'FECHA'.
     return df.sort_values(by=["ESTACION", "FECHA"]).reset_index(
@@ -122,9 +138,22 @@ def limpiar_datos(df: pd.DataFrame) -> pd.DataFrame:
     )  # Ordena los datos por estaciones y fecha.
 
 
-# DataFrame final	Coordinación
-def preprocesar_datos() -> pd.DataFrame:
-    archivos = lista_archivos()
+# DataFrame final Coordinación
+def preprocesar_datos(
+    archivos: list[str] | None = None,
+    ruta: str | Path | None = None,
+) -> pd.DataFrame:
+    if archivos is not None and ruta is not None:
+        raise ValueError("Indica 'archivos' o 'ruta', pero no ambos a la vez.")
+    
+    # Si no hay lista de archivos comienza con lista_archivos()
+    if archivos is None:
+        archivos = lista_archivos(ruta)
+    elif not archivos:
+        raise ValueError("La lista de archivos proporcionada está vacía.")
+
+    
+    archivos = validar_archivos(archivos)
     df = cargar_datos(archivos)
     df = filtrar_columnas(df)
     df = reestructurar_datos(df)
