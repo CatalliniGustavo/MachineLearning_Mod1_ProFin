@@ -24,16 +24,17 @@ def lista_archivos(ruta: str | Path | None = None) -> list[str]:
 
 # Gestiona la lista de archivos que cumplan con los requisitos para ser procesados
 def validar_archivos(archivos: list[str]) -> list[str]:
-    
+    # Columnas mínimas para poder operar
     columnas_fijas = {
         "ESTACION",
         "MAGNITUD",
         "ANO",
         "MES",
-    }  # Columnas mínimas para poder operar
+    }  
+    # Genera {'D01', 'D02', ..., 'D31'} debe tener al menos una en ese intervalo
     columnas_dias = {
         f"D{i:02d}" for i in range(1, 32)
-    }  # Genera {'D01', 'D02', ..., 'D31'} debe tener al menos una en ese intervalo
+    }  
 
     lista_csv = []
     csv_rechazados = []
