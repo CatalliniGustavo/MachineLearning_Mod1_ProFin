@@ -22,7 +22,7 @@ class EmisionesMadrid:
         self,
         estacion: int,
         contaminante: int,
-        rango_fechas: list[str] | tuple[str, str],
+        rango_fechas: list[str] | tuple[str | pd.Timestamp, str | pd.Timestamp],
     ) -> pd.Series:
         """Devuelve las mediciones de una estación y un contaminante
         dentro del intervalo de fechas indicado.
@@ -67,13 +67,36 @@ class EmisionesMadrid:
         # Retornar una Series con VALOR.
         return serie
 
+    # o  resumen_estacion(self, estacion, contaminante): Proporciona un
+    # resumen descriptivo de las emisiones de un contaminante en una
+    # estación.
+    def resumen_estacion(self, estacion: int, contaminante: int) -> pd.Series:
+        serie = self.filtrar_datos(
+            estacion,
+            contaminante,
+            [self.dataframe["FECHA"].min(), self.dataframe["FECHA"].max()],
+        )
+        return serie.describe()
 
-# o  resumen_estacion(self, estacion, contaminante): Proporciona un
-# resumen descriptivo de las emisiones de un contaminante en una
-# estación.
-# o  emisiones_mensuales(self, contaminante, año): Devuelve un
-# DataFrame con el promedio mensual de emisiones de un contaminante
-# en un año dado.
+    # emisiones_mensuales(self, contaminante, año): Devuelve un
+    # DataFrame con el promedio mensual de emisiones de un contaminante
+    # en un año dado.
+    def emisiones_mensuales(self, contaminante: int, año: int | str) -> pd.DataFrame:
+        if contaminante not in self.contaminantes:
+            raise ValueError(f'El contaminante "{contaminante}" no existe')
+        try:
+            año = int(año)
+        except (ValueError, TypeError) as e:
+            raise ValueError(f"El año '{año}' no es un número entero válido.") from e
+        if año not in self.obtener_valores_unicos("ANO"):
+            raise ValueError(f'El año "{año}" no está incluido en los datos')
+        df = self.dataframe[
+            (self.dataframe["ANO"] == año)
+            & (self.dataframe["MAGNITUD"] == contaminante)
+        ]
+        return df.groupby(["MES"])["VALOR"].mean().reset_index()
+
+
 # o  medias_mensuales_estacion(self, estacion): Devuelve el promedio
 # mensual de emisiones de todos los contaminantes en una estación
 # específica.

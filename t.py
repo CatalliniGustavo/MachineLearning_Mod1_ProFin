@@ -11,6 +11,23 @@ from src.emisiones_madrid import EmisionesMadrid
 
 files = []
 df = EmisionesMadrid()
+print(df.emisiones_mensuales(1, 2016).shape)
+# Output: (12, 2)
+# print(df.emisiones_mensuales(2, 2016).shape)
+# Output: ValueError: El contaminante "2" no existe
+# print(df.emisiones_mensuales(1, 2020))
+# Output: ValueError: El año "2020" no está incluido en los datos
+# print(df.emisiones_mensuales(1, "abc"))
+# Output: ValueError: El año 'abc' no es un número entero válido.
+print(df.emisiones_mensuales(1, año=None))
+# Output: ValueError: El año 'None' no es un número entero válido.
+# serie = df.resumen_estacion(5, 1)
+# print(serie)
+# Output: ValueError: La estación 5 no se encuentra en la columna "ESTACION"
+# serie = df.resumen_estacion(4, 2)
+# print(serie)
+# Output: ValueError: El contaminante 2 no se encuentra en la columna "MAGNITUD"
+# Output: ValueError: La estación 5 no se encuentra en la columna "ESTACION"
 # print(df.filtrar_datos(4, 1, ['2016-01-01', '2019-12-31']))
 #Output: Name: VALOR, Length: 1456, dtype: float64
 # print(df.filtrar_datos(4, 1, ['2015-01-01', '2019-12-31']))
