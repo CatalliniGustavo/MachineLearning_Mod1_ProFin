@@ -96,10 +96,45 @@ class EmisionesMadrid:
         ]
         return df.groupby(["MES"])["VALOR"].mean().reset_index()
 
+    # o  medias_mensuales_estacion(self, estacion): Devuelve el promedio
+    # mensual de emisiones de todos los contaminantes en una estación
+    # específica.
+    def medias_mensuales_estacion(self, estacion: int) -> pd.DataFrame:
+        if estacion not in self.estaciones:
+            raise ValueError(f'La estación "{estacion}" no existe')
+        df = self.dataframe[self.dataframe["ESTACION"] == estacion]
+        return df.groupby(["MAGNITUD", "MES"])["VALOR"].mean().reset_index()
 
-# o  medias_mensuales_estacion(self, estacion): Devuelve el promedio
-# mensual de emisiones de todos los contaminantes en una estación
-# específica.
-# o  top_estacion_emisiones(self, contaminante, año): Muestra la estación
-# con mayor cantidad de emisiones de un contaminante en un año
-# específico.
+    # o  top_estacion_emisiones(self, contaminante, año): Muestra la estación
+    # con mayor cantidad de emisiones de un contaminante en un año
+    # específico.
+    def top_estacion_emisiones(self, contaminante: int, año: int | str) -> pd.DataFrame:
+        # Validar el contaminante.
+        contaminante = self.validar_valor_entero(contaminante, "MAGNITUD")
+        # Validar y convertir el año.
+        año = self.validar_valor_entero(año, "ANO")
+        # Filtrar las mediciones.
+        df = self.dataframe[
+            (self.dataframe["ANO"] == año)
+            & (self.dataframe["MAGNITUD"] == contaminante)
+        ]
+        # Contemplar la ausencia de mediciones.
+        if df.empty or df["VALOR"].dropna().empty:
+            raise ValueError(
+                f"No hay mediciones registradas para el contaminante {contaminante} en el año {año}."
+            )
+        # Agrupar por estación.
+        # Calcular la suma acumulada.
+        df = df.groupby("ESTACION", as_index=False)["VALOR"].sum(min_count=1).dropna()
+        # Devolver todas las estaciones con el valor máximo.
+        return df.loc[df["VALOR"] == df["VALOR"].max()]
+
+    def validar_valor_entero(self, valor: int | str, columna: str) -> int:
+        columna = columna.upper()
+        try:
+            valor = int(valor)
+        except (ValueError, TypeError) as e:
+            raise ValueError(f"'{valor}' no es un número entero válido.") from e
+        if valor not in self.obtener_valores_unicos(columna):
+            raise ValueError(f'El valor "{valor}" no existe en la columna {columna}')
+        return valor
